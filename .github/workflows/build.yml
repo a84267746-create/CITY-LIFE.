@@ -23,7 +23,7 @@ jobs:
 
       - name: Extract project
         run: |
-          unzip CITY_LIFE_Android_Project_NEW.zip -d project
+          unzip CITY_LIFE_Upgrade_1_1.zip -d project
 
       - name: Build APK
         working-directory: project
