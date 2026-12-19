@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>CITY LIFE</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9fc8df;font-family:Arial,sans-serif;touch-action:none}
+#game{position:fixed;inset:0}canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;inset:0;pointer-events:none;color:white;text-shadow:0 2px 4px #000}
+#brand{position:absolute;top:12px;left:14px;font-weight:900;font-size:17px;letter-spacing:2px}
+#hint{position:absolute;top:38px;left:14px;font-size:11px;opacity:.85}
+#controls{position:absolute;bottom:18px;left:18px;display:grid;grid-template-columns:58px 58px 58px;grid-template-rows:58px 58px;gap:7px;pointer-events:auto}
+.ctrl{border:1px solid #ffffff70;background:#101b2bbd;color:white;border-radius:15px;font-size:22px;font-weight:bold;touch-action:none;user-select:none}
+#up{grid-column:2}#left{grid-column:1;grid-row:2}#down{grid-column:2;grid-row:2}#right{grid-column:3;grid-row:2}
+#actions{position:absolute;right:17px;bottom:22px;display:flex;flex-direction:column;gap:10px;pointer-events:auto}
+.action{min-width:94px;padding:13px 15px;border:1px solid #ffffff80;border-radius:14px;background:#101b2bd0;color:white;font-weight:bold;font-size:13px}
+#settings{position:absolute;right:14px;top:12px;pointer-events:auto;width:42px;height:42px;border-radius:50%;border:1px solid #ffffff80;background:#101b2bd0;color:white;font-size:21px}
+#panel{display:none;position:absolute;right:14px;top:62px;width:210px;padding:14px;background:#101b2bf2;border:1px solid #ffffff55;border-radius:14px;pointer-events:auto}
+#panel label{display:block;font-size:13px;margin:9px 0}#panel select,#panel input{width:100%}
+#speed{position:absolute;right:18px;bottom:175px;font-size:13px}
+@media(min-width:700px){#controls{transform:scale(1.15);transform-origin:bottom left}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div id="brand">CITY LIFE</div><div id="hint">3D CITY • MOBILE BUILD</div>
+ <button id="settings">⚙</button>
+ <div id="panel">
+  <label>Графика<select id="quality"><option value="low">Низкая</option><option value="medium" selected>Средняя</option><option value="high">Высокая</option><option value="ultra">Ультра</option></select></label>
+  <label>Громкость<input id="volume" type="range" min="0" max="1" step=".05" value=".55"></label>
+  <label><input id="sound" type="checkbox" checked> Звук включён</label>
+ </div>
+ <div id="controls">
+  <button class="ctrl" id="up">▲</button><button class="ctrl" id="left">◀</button><button class="ctrl" id="down">▼</button><button class="ctrl" id="right">▶</button>
+ </div>
+ <div id="actions"><button class="action" id="enter">СЕСТЬ В АВТО</button><button class="action" id="horn">СИГНАЛ</button></div>
+ <div id="speed">0 км/ч</div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+
+const root=document.getElementById('game');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x9fc8df); scene.fog=new THREE.Fog(0x9fc8df,55,155);
+const camera=new THREE.PerspectiveCamera(66,innerWidth/innerHeight,.1,220);
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.25)); renderer.setSize(innerWidth,innerHeight); renderer.shadowMap.enabled=false;
+renderer.outputColorSpace=THREE.SRGBColorSpace; root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xe4f4ff,0x69705d,2.0));
+const sun=new THREE.DirectionalLight(0xffedcf,1.35); sun.position.set(-35,60,25); scene.add(sun);
+const mat=(c,r=.85)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const mats={road:mat(0x30343a),side:mat(0xaaa99f),grass:mat(0x66865a),white:mat(0xe6e1d3),glass: new THREE.MeshStandardMaterial({color:0x27495b,roughness:.25,metalness:.15}),red:mat(0xa91f24),dark:mat(0x17191c),skin:mat(0xc58b63),shirt:mat(0x244d82),pants:mat(0x252b37),window: new THREE.MeshStandardMaterial({color:0x8db7c7,roughness:.35})};
+function box(w,h,d,m,x,y,z,parent=scene){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);parent.add(o);return o}
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(220,220),mats.grass);ground.rotation.x=-Math.PI/2;ground.position.y=-.12;scene.add(ground);
+// compact street grid
+for(let i=-4;i<=4;i++){
+ box(9,.08,190,mats.road,i*22,0,0);
+ box(190,.08,9,mats.road,0,.005,i*22);
+ for(let k=-4;k<=4;k++){
+  if((i+k)%2===0){box(.16,.02,3.2,mats.white,i*22, .06,k*22);box(3.2,.02,.16,mats.white,k*22,.06,i*22)}
+ }
+}
+const buildings=[];
+for(let x=-3;x<=3;x++)for(let z=-3;z<=3;z++){
+ if(Math.abs(x)<1&&Math.abs(z)<1)continue;
+ const bx=x*22+(x%2?3:-3), bz=z*22+(z%2?3:-3);
+ const w=9+(Math.abs(x*7+z*3)%5), d=9+(Math.abs(z*5+x*2)%5), h=8+(Math.abs(x*13+z*9)%20);
+ const colors=[0xb9b5aa,0xc8bca9,0x8f9ca0,0xd1c9b9,0x9b9c91];
+ const body=box(w,h,d,mat(colors[Math.abs(x*3+z*5)%colors.length]),bx,h/2,bz);
+ box(w+.3,.45,d+.3,mat(0x494d50),bx,h+.2,bz);
+ // simple window strips on front faces
+ for(let yy=2;yy<h-1;yy+=2.6)for(let xx=-w/2+1;xx<w/2-0.5;xx+=2.1){
+  box(1,.95,.07,mats.window,bx+xx,yy,bz-d/2-.05);
+ }
+ buildings.push({x:bx,z:bz,w,d});
+}
+// player group, low-poly articulated-looking character
+const player=new THREE.Group();scene.add(player);
+const torso=box(.72,1,.42,mats.shirt,0,1.25,0,player);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.27,8,6),mats.skin);head.position.set(0,1.95,0);player.add(head);
+const hair= new THREE.Mesh(new THREE.SphereGeometry(.28,8,5,0,Math.PI*2,0,Math.PI*.48),mats.dark);hair.position.copy(head.position).add(new THREE.Vector3(0,.06,0));player.add(hair);
+const legs=[];
+for(const x of [-.2,.2]){const l=box(.22,.72,.25,mats.pants,x,.45,0,player);legs.push(l)}
+const arms=[];
+for(const x of [-.49,.49])arms.push(box(.2,.72,.22,mats.skin,x,1.28,0,player));
+player.position.set(0,0,5);
+// car points forward along local -Z
+const car=new THREE.Group();scene.add(car);car.position.set(3,0,1);
+box(2.05,.62,4.1,mats.red,0,.66,0,car);box(1.62,.68,2.0,mats.glass,0,1.25,-.25,car);
+box(1.8,.18,1.2,mats.red,0,1.05,1.25,car);
+for(const x of [-1,1])for(const z of [-1.35,1.35]){
+ const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.24,10),mats.dark);wheel.rotation.z=Math.PI/2;wheel.position.set(x*1.04,.42,z);car.add(wheel);
+}
+for(const x of [-.65,.65]){box(.35,.15,.06,mat(0xfff0bd),x,.72,-2.06,car);box(.38,.16,.06,mat(0xff2929),x,.72,2.06,car)}
+const input={f:false,b:false,l:false,r:false};let inCar=false,carSpeed=0,playerYaw=0,camYaw=0,camPitch=.22;
+function bindHold(id,key){const el=document.getElementById(id);const on=e=>{e.preventDefault();input[key]=true;el.setPointerCapture?.(e.pointerId)};const off=e=>{e.preventDefault();input[key]=false};el.addEventListener('pointerdown',on);['pointerup','pointercancel','lostpointercapture'].forEach(n=>el.addEventListener(n,off))}
+bindHold('up','f');bindHold('down','b');bindHold('left','l');bindHold('right','r');
+// Smooth camera drag: pointer delta only, no absolute-position jumps
+let dragging=false,lastX=0,lastY=0;
+renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId)});
+renderer.domElement.addEventListener('pointermove',e=>{if(!dragging)return;const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;camYaw-=dx*.004;camPitch=THREE.MathUtils.clamp(camPitch+dy*.003,-.05,.85)});
+['pointerup','pointercancel','lostpointercapture'].forEach(n=>renderer.domElement.addEventListener(n,()=>dragging=false));
+// Audio: lower layered engine tone + throttle exhaust pulses, starts after user gesture
+let audio=null,master=null,engineOsc=null,engineGain=null,exhaustTimer=0;
+function audioStart(){if(audio)return;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audio=new AC();master=audio.createGain();master.gain.value=Number(document.getElementById('volume').value);master.connect(audio.destination);
+ engineOsc=audio.createOscillator();engineOsc.type='sawtooth';const filter=audio.createBiquadFilter();filter.type='lowpass';filter.frequency.value=170;engineGain=audio.createGain();engineGain.gain.value=0;engineOsc.connect(filter);filter.connect(engineGain);engineGain.connect(master);engineOsc.start();
+ const sub=audio.createOscillator(),sg=audio.createGain();sub.type='triangle';sub.frequency.value=42;sg.gain.value=0;sub.connect(sg);sg.connect(master);sub.start();audio._sub=sub;audio._subGain=sg;
+}
+function popExhaust(){if(!audio||!document.getElementById('sound').checked)return;const t=audio.currentTime;const o=audio.createOscillator(),g=audio.createGain(),f=audio.createBiquadFilter();o.type='triangle';o.frequency.setValueAtTime(95+Math.random()*35,t);o.frequency.exponentialRampToValueAtTime(38,t+.16);f.type='lowpass';f.frequency.value=240;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.22,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+.19);o.connect(f);f.connect(g);g.connect(master);o.start(t);o.stop(t+.2)}
+function horn(){audioStart();if(!audio)return;const t=audio.currentTime;[440,554].forEach(freq=>{const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=freq;g.gain.value=.14;o.connect(g);g.connect(master);o.start(t);o.stop(t+.35)})}
+document.getElementById('horn').onclick=horn;
+document.getElementById('enter').onclick=()=>{audioStart();if(!inCar){if(player.position.distanceTo(car.position)<7){inCar=true;player.visible=false;document.getElementById('enter').textContent='ВЫЙТИ ИЗ АВТО'}else{document.getElementById('hint').textContent='Подойди ближе к автомобилю'}}else{inCar=false;player.visible=true;const side=new THREE.Vector3(2.2,0,0).applyAxisAngle(new THREE.Vector3(0,1,0),car.rotation.y);player.position.copy(car.position).add(side);document.getElementById('enter').textContent='СЕСТЬ В АВТО'}};
+document.getElementById('settings').onclick=()=>{const p=document.getElementById('panel');p.style.display=p.style.display==='block'?'none':'block'};
+document.getElementById('volume').oninput=e=>{if(master)master.gain.value=Number(e.target.value)};
+document.getElementById('sound').onchange=e=>{if(master)master.gain.value=e.target.checked?Number(document.getElementById('volume').value):0};
+document.getElementById('quality').onchange=e=>{const q=e.target.value;const ratio=q==='low'?.75:q==='medium'?1:q==='high'?1.25:1.5;renderer.setPixelRatio(Math.min(devicePixelRatio||1,ratio));renderer.setSize(innerWidth,innerHeight)};
+let last=performance.now(),walkT=0;
+const desiredCam=new THREE.Vector3();
+function blocked(pos){for(const b of buildings){if(Math.abs(pos.x-b.x)<b.w/2+.8&&Math.abs(pos.z-b.z)<b.d/2+.8)return true}return false}
+function frame(now){requestAnimationFrame(frame);const dt=Math.min((now-last)/1000,.04);last=now;
+ if(inCar){
+  const steer=(input.l?1:0)-(input.r?1:0),throttle=(input.f?1:0)-(input.b?1:0);
+  carSpeed=THREE.MathUtils.damp(carSpeed,throttle*13,throttle?2.0:1.1,dt);
+  car.rotation.y+=steer*dt*(.7+Math.abs(carSpeed)*.055)*Math.sign(carSpeed||1);
+  const forward=new THREE.Vector3(Math.sin(car.rotation.y),0,-Math.cos(car.rotation.y));
+  const next=car.position.clone().addScaledVector(forward,carSpeed*dt);
+  if(!blocked(next))car.position.copy(next);else carSpeed=0;
+  if(audio&&document.getElementById('sound').checked){engineGain.gain.setTargetAtTime(Math.abs(carSpeed)>.4?.075:0,audio.currentTime,.08);engineOsc.frequency.setTargetAtTime(48+Math.abs(carSpeed)*7,audio.currentTime,.06);audio._subGain.gain.setTargetAtTime(Math.abs(carSpeed)>.4?.09:0,audio.currentTime,.1);
+   if(throttle>0&&Math.abs(carSpeed)>4){exhaustTimer-=dt;if(exhaustTimer<=0){popExhaust();exhaustTimer=.75+Math.random()*.55}}}
+ }else{
+  const turn=(input.l?1:0)-(input.r?1:0),move=(input.f?1:0)-(input.b?1:0);
+  if(turn)playerYaw+=turn*dt*2.15;
+  if(move){const dir=new THREE.Vector3(Math.sin(playerYaw),0,-Math.cos(playerYaw));const speed=move>0?4.1:2.7;const next=player.position.clone().addScaledVector(dir,move*speed*dt);if(!blocked(next))player.position.copy(next);walkT+=dt*9}
+  player.rotation.y=playerYaw;
+  legs[0].rotation.x=Math.sin(walkT)*.55;legs[1].rotation.x=-Math.sin(walkT)*.55;arms[0].rotation.x=-Math.sin(walkT)*.4;arms[1].rotation.x=Math.sin(walkT)*.4;
+ }
+ const target=inCar?car.position.clone().add(new THREE.Vector3(0,1.1,0)):player.position.clone().add(new THREE.Vector3(0,1.35,0));
+ const dist=inCar?8:6.5;
+ const cp=new THREE.Vector3(Math.sin(camYaw)*Math.cos(camPitch)*dist,Math.sin(camPitch)*dist+1.4,Math.cos(camYaw)*Math.cos(camPitch)*dist);
+ desiredCam.copy(target).add(cp);camera.position.lerp(desiredCam,1-Math.exp(-7*dt));camera.lookAt(target);
+ document.getElementById('speed').textContent=Math.round(Math.abs(carSpeed)*3.6)+' км/ч';
+ renderer.render(scene,camera);
+}
+requestAnimationFrame(frame);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body></html>
